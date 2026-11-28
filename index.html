@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>HIIT Timer &amp; Player</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⏱</text></svg>">
+<style>
+  :root {
+    --bg: #111319; --card: #1c1f27; --line: #2e3240; --text: #eceef2;
+    --muted: #9aa0ad; --accent: #4ade80; --accent2: #f59e0b; --danger: #f87171;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { min-height: 100dvh; display: flex; flex-direction: column; }
+  main { flex: 1; width: 100%; max-width: 640px; margin: 0 auto; padding: 16px; }
+  header { text-align: center; padding: 14px 16px 4px; }
+  header h1 { font-size: 1.3rem; margin: 0; letter-spacing: .5px; }
+  header p { margin: 4px 0 0; color: var(--muted); font-size: .8rem; }
+  button { font: inherit; cursor: pointer; border: none; border-radius: 10px;
+    padding: 12px 16px; background: var(--card); color: var(--text); transition: filter .15s; }
+  button:hover { filter: brightness(1.25); }
+  button.primary { background: var(--accent); color: #06210f; font-weight: 700; font-size: 1.05rem; }
+  button.danger { background: transparent; color: var(--danger); border: 1px solid var(--line); }
+  button.big { font-size: 1.3rem; padding: 16px 32px; }
+  input, select { font: inherit; width: 100%; background: var(--card); color: var(--text);
+    border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  input[type=number] { -moz-appearance: textfield; }
+  fieldset, form { border: none; padding: 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin: 14px 0; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  label.field { display: flex; flex-direction: column; gap: 6px; font-size: .8rem; color: var(--muted); font-weight: 600; }
+  h2 { font-size: .85rem; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; margin: 22px 0 10px; }
+  .ex-row { display: grid; grid-template-columns: 2fr .8fr .8fr 1.6fr auto; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .ex-row input::placeholder { color: #5a606e; }
+  .remove { background: transparent; color: var(--muted); padding: 8px; font-size: 1.1rem; }
+  .error { background: #3a1a1a; color: #fca5a5; border: 1px solid #7f1d1d; border-radius: 10px;
+    padding: 10px 14px; margin: 10px 0; font-size: .9rem; }
+  .hint { color: var(--muted); font-size: .8rem; text-align: center; }
+  .summary { color: var(--muted); font-size: .9rem; text-align: center; margin: 12px 0 4px; }
+  .center { text-align: center; }
+  /* player */
+  #player { text-align: center; display: flex; flex-direction: column; justify-content: center; min-height: 70vh; }
+  #phaseLabel { display: inline-block; color: var(--accent); font-weight: 700; letter-spacing: 2px;
+    font-size: .8rem; text-transform: uppercase; }
+  #phaseLabel.rest { color: var(--accent2); }
+  #phaseTitle { font-size: clamp(1.6rem, 7vw, 2.6rem); font-weight: 800; margin: 18px 0 6px; }
+  #phaseSub { color: var(--muted); font-size: 1rem; margin-bottom: 4px; min-height: 1.4em; }
+  #phaseImage { max-width: 100%; max-height: 220px; border-radius: 16px; margin: 14px auto;
+    object-fit: contain; display: block; background: var(--card); border: 1px solid var(--line); }
+  #phaseImageFallback { font-size: 5rem; display: none; margin: 8px 0 2px; }
+  #timer { font-size: clamp(5rem, 26vw, 9rem); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums;
+    margin: 8px 0; letter-spacing: -2px; }
+  #timer.urgent { color: var(--danger); }
+  .progress { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; margin: 10px 0 18px; }
+  #progressBar { height: 100%; width: 0%; background: var(--accent); border-radius: 99px; transition: width .1s linear; }
+  .controls { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .controls button { padding: 14px 22px; font-size: 1.1rem; }
+  #readyScreen .card { text-align: center; }
+  #doneTitle { font-size: 2.4rem; font-weight: 800; }
+  #player[hidden], #phaseImage[hidden] { display: none !important; }
+  #readyBody { white-space: pre-line; line-height: 1.5; }
+  @media (max-width: 520px) {
+    .ex-row { grid-template-columns: 1fr 1fr; }
+    .ex-row input.name-input { grid-column: 1 / -1; }
+    .grid2 { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>⏱ HIIT Timer &amp; Player</h1>
+  <p>Build a session, start it, and share the link</p>
+</header>
+
+<main>
+  <!-- ---------- Editor ---------- -->
+  <form id="editor" novalidate>
+    <div class="grid2">
+      <label class="field">Rounds
+        <input id="rounds" type="number" min="1" max="50" step="1" value="3">
+      </label>
+      <label class="field">Rest between rounds (seconds)
+        <input id="restBetweenRounds" type="number" min="0" max="3600" step="1" value="15">
+      </label>
+    </div>
+    <h2>Exercises</h2>
+    <div id="exerciseList"></div>
+    <button type="button" id="addExercise" style="width:100%">+ Add exercise</button>
+    <h2>Summary</h2>
+    <p class="summary" id="summary"></p>
+    <div class="error" id="editorError" hidden></div>
+    <button type="submit" class="primary big" style="width:100%">Start session</button>
+    <p class="hint">The session is encoded in the URL — copy/paste the link to open or share it later.</p>
+  </form>
+
+  <!-- ---------- Player ---------- -->
+  <section id="player" hidden>
+    <div id="readyScreen">
+      <div class="card">
+        <div id="readyTitle" style="font-size:1.4rem;font-weight:800;margin-bottom:10px">Session ready</div>
+        <div id="readyBody" class="summary"></div>
+        <button type="button" id="startBtn" class="primary big" style="width:100%;margin-top:16px">Start</button>
+        <button type="button" id="editBtn" style="width:100%;margin-top:8px">Edit session</button>
+      </div>
+    </div>
+    <div id="runScreen" hidden>
+      <span id="phaseLabel">—</span>
+      <img id="phaseImage" hidden alt="">
+      <div id="phaseImageFallback">💪</div>
+      <div id="phaseTitle">—</div>
+      <div id="phaseSub"></div>
+      <div id="timer">0</div>
+      <div class="progress"><div id="progressBar"></div></div>
+      <div class="controls">
+        <button type="button" id="pauseBtn">⏸ Pause</button>
+        <button type="button" id="skipBtn">⏭ Skip</button>
+        <button type="button" id="restartBtn">↻</button>
+        <button type="button" id="endBtn" class="danger">✕ End</button>
+      </div>
+    </div>
+    <div id="doneScreen" hidden>
+      <div class="card">
+        <div id="doneTitle">🎉 Session complete!</div>
+        <p id="doneBody" class="summary"></p>
+        <button type="button" id="doneRestartBtn" class="primary big" style="width:100%;margin-top:10px">↻ Restart</button>
+        <button type="button" id="doneDoneBtn" style="width:100%;margin-top:8px">Edit session</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+
+/* ---------- session helpers ---------- */
+function defaultSession() {
+  return {
+    rounds: 3,
+    restBetweenRounds: 15,
+    exercises: [
+      { name: 'Push-ups', duration: 30, rest: 10, image: '' },
+      { name: 'Squats', duration: 40, rest: 10, image: '' },
+      { name: 'High knees', duration: 30, rest: 10, image: '' },
+    ],
+  };
+}
+
+function validateSession(s) {
+  if (!s || typeof s !== 'object' || Array.isArray(s)) return 'Not a valid session';
+  const rounds = Number(s.rounds);
+  if (!Number.isInteger(rounds) || rounds < 1 || rounds > 50) return 'Rounds must be a whole number from 1 to 50';
+  const restBR = Number(s.restBetweenRounds ?? 0);
+  if (!Number.isFinite(restBR) || restBR < 0 || restBR > 3600) return 'Rest between rounds must be 0–3600 seconds';
+  if (!Array.isArray(s.exercises) || s.exercises.length < 1 || s.exercises.length > 30) return 'Need between 1 and 30 exercises';
+  const exercises = [];
+  for (const raw of s.exercises) {
+    if (!raw || typeof raw !== 'object') return 'Bad exercise entry';
+    const name = typeof raw.name === 'string' ? raw.name.trim() : '';
+    if (!name) return 'Every exercise needs a name';
+    const duration = Number(raw.duration);
+    if (!Number.isFinite(duration) || duration < 1 || duration > 3600) return 'Exercise duration must be 1–3600 seconds';
+    const rest = raw.rest === undefined ? 0 : Number(raw.rest);
+    if (!Number.isFinite(rest) || rest < 0 || rest > 3600) return 'Exercise rest must be 0–3600 seconds';
+    let image = typeof raw.image === 'string' ? raw.image.trim() : '';
+    if (image && !/^(https?:\/\/|\/|data:image\/)/.test(image)) image = ''; // strip junk/unsafe URLs
+    exercises.push({ name: name.slice(0, 60), duration: Math.round(duration), rest: Math.round(rest), image: image.slice(0, 500) });
+  }
+  return { rounds, restBetweenRounds: restBR, exercises };
+}
+
+function buildTimeline(session) {
+  const phases = [];
+  const n = session.exercises.length;
+  for (let r = 0; r < session.rounds; r++) {
+    for (let i = 0; i < n; i++) {
+      const ex = session.exercises[i];
+      phases.push({ type: 'exercise', round: r + 1, totalRounds: session.rounds, index: i, total: n,
+        name: ex.name, image: ex.image, duration: ex.duration });
+      const lastInRound = i === n - 1;
+      const lastOverall = r === session.rounds - 1 && lastInRound;
+      if (lastOverall) continue;
+      const rest = lastInRound ? session.restBetweenRounds : ex.rest;
+      if (rest > 0) {
+        const nextEx = lastInRound ? session.exercises[0] : session.exercises[i + 1];
+        phases.push({ type: 'rest', round: r + 1, totalRounds: session.rounds, duration: rest,
+          nextName: nextEx.name, nextImage: nextEx.image });
+      }
+    }
+  }
+  return phases;
+}
+
+function totalSeconds(session) {
+  return buildTimeline(session).reduce((a, p) => a + p.duration, 0);
+}
+
+function fmtTime(t) {
+  return Math.floor(t / 60) + 'm ' + String(t % 60).padStart(2, '0') + 's';
+}
+
+function encodeSession(s) { return encodeURIComponent(JSON.stringify(s)); }
+
+/* ---------- audio ---------- */
+let audioCtx = null;
+function ensureAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+}
+function beep(freq = 880, dur = 0.12, gain = 0.4) {
+  try {
+    ensureAudio();
+    const t = audioCtx.currentTime;
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = 'sine'; o.frequency.value = freq;
+    g.gain.setValueAtTime(gain, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g).connect(audioCtx.destination);
+    o.start(t); o.stop(t + dur + 0.02);
+  } catch (e) { /* audio unavailable */ }
+}
+
+/* ---------- player state ---------- */
+let state = null; // { session, timeline, idx, endsAt, pausedLeft, paused, lastBeep, timerId }
+
+function showEditor(err) {
+  $('#player').hidden = true;
+  $('#editor').hidden = false;
+  history.replaceState(null, '', location.pathname);
+  if (err) { const e = $('#editorError'); e.textContent = err; e.hidden = false; }
+}
+
+function showPlayerReady(session) {
+  $('#editor').hidden = true;
+  $('#player').hidden = false;
+  $('#readyScreen').hidden = false;
+  $('#runScreen').hidden = true;
+  $('#doneScreen').hidden = true;
+  const t = totalSeconds(session);
+  $('#readyTitle').textContent = session.rounds + ' round' + (session.rounds > 1 ? 's' : '') + ' · ' + session.exercises.length + ' exercise' + (session.exercises.length > 1 ? 's' : '') + ' per round';
+  $('#readyBody').textContent =
+    session.exercises.map(e => e.name + ' (' + e.duration + 's)').join(' · ') +
+    '\nTotal ≈ ' + fmtTime(t) + ' — countdown audio beeps in the last 5 seconds';
+}
+
+function startSession(session) {
+  ensureAudio();
+  $('#editor').hidden = true;
+  $('#player').hidden = false;
+  const url = new URL(location.href);
+  url.searchParams.set('session', encodeSession(session));
+  history.replaceState(null, '', url);
+  state = { session, timeline: buildTimeline(session), idx: 0, endsAt: 0, pausedLeft: null, paused: false, lastBeep: -1, timerId: null };
+  beginPhase();
+}
+
+function beginPhase() {
+  const phase = state.timeline[state.idx];
+  state.paused = false;
+  state.lastBeep = -1;
+  state.endsAt = Date.now() + phase.duration * 1000;
+  $('#pauseBtn').textContent = '⏸ Pause';
+  $('#readyScreen').hidden = true;
+  $('#runScreen').hidden = false;
+  $('#doneScreen').hidden = true;
+  renderPhase(phase, phase.duration);
+  clearInterval(state.timerId);
+  state.timerId = setInterval(tick, 100);
+}
+
+function tick() {
+  if (!state || state.paused) return;
+  const phase = state.timeline[state.idx];
+  const remainingMs = state.endsAt - Date.now();
+  if (remainingMs <= 0) { nextPhase(); return; }
+  const secs = Math.ceil(remainingMs / 1000);
+  if (secs <= 5 && secs >= 1 && secs !== state.lastBeep) { state.lastBeep = secs; beep(secs === 1 ? 1180 : 880, 0.1); }
+  renderPhase(phase, Math.max(1, secs), remainingMs, phase.duration * 1000);
+}
+
+function nextPhase() {
+  state.idx++;
+  if (state.idx >= state.timeline.length) { finishSession(); return; }
+  clearInterval(state.timerId);
+  beep(440, 0.08, 0.25);
+  beginPhase();
+}
+
+function finishSession() {
+  clearInterval(state.timerId);
+  beep(1318, 0.35, 0.5);
+  setTimeout(() => beep(1046, 0.5, 0.5), 200);
+  $('#readyScreen').hidden = true;
+  $('#runScreen').hidden = true;
+  $('#doneScreen').hidden = false;
+  $('#doneBody').textContent = 'You completed ' + state.session.rounds + ' round' + (state.session.rounds > 1 ? 's' : '') + ' in ' + fmtTime(totalSeconds(state.session));
+}
+
+function renderPhase(phase, secs, remainingMs, totalMs) {
+  const isExercise = phase.type === 'exercise';
+  const label = $('#phaseLabel');
+  label.textContent = (isExercise ? 'Round ' + phase.round + '/' + phase.totalRounds + ' · Exercise ' + (phase.index + 1) + '/' + phase.total
+                                    : 'Round ' + phase.round + '/' + phase.totalRounds + ' · Rest');
+  label.classList.toggle('rest', !isExercise);
+  $('#phaseSub').textContent = isExercise ? 'Next: ' + nextNameOfPhase()
+                                         : 'Next: ' + phase.nextName;
+  $('#phaseTitle').textContent = isExercise ? phase.name : 'REST';
+  const img = $('#phaseImage'), fb = $('#phaseImageFallback');
+  const src = isExercise ? phase.image : phase.nextImage;
+  if (src) {
+    img.hidden = false; fb.style.display = 'none';
+    img.onerror = () => { img.hidden = true; fb.style.display = 'block'; };
+    if (img.getAttribute('src') !== src) img.src = src;
+  } else {
+    img.hidden = true; fb.style.display = 'block'; fb.textContent = isExercise ? '💪' : '☕';
+  }
+  const t = $('#timer');
+  t.textContent = secs;
+  t.classList.toggle('urgent', secs <= 5);
+  if (remainingMs !== undefined) {
+    const frac = 1 - Math.max(0, remainingMs) / totalMs;
+    $('#progressBar').style.width = (frac * 100).toFixed(1) + '%';
+  }
+}
+
+function nextNameOfPhase() {
+  // next exercise after this exercise phase
+  const i = state.timeline.findIndex((p, j) => j > state.idx && p.type === 'exercise');
+  return i === -1 ? '—' : state.timeline[i].name;
+}
+
+/* ---------- editor ---------- */
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function makeExerciseRow(ex) {
+  const row = el('div', 'ex-row');
+  const name = el('input'); name.className = 'name-input ex-name'; name.placeholder = 'Exercise name'; name.value = ex.name || ''; name.maxLength = 60; name.setAttribute('aria-label', 'Exercise name');
+  const dur = el('input'); dur.type = 'number'; dur.min = '1'; dur.max = '3600'; dur.placeholder = 'sec'; dur.value = ex.duration || 30; dur.setAttribute('aria-label', 'Duration in seconds');
+  const rest = el('input'); rest.type = 'number'; rest.min = '0'; rest.max = '3600'; rest.placeholder = 'rest s'; rest.value = ex.rest ?? 10; rest.setAttribute('aria-label', 'Rest seconds after this exercise');
+  const img = el('input'); img.className = 'ex-image'; img.placeholder = 'image URL (optional)'; img.value = ex.image || ''; img.maxLength = 500; img.setAttribute('aria-label', 'Image URL');
+  const remove = el('button', 'remove', '✕'); remove.type = 'button'; remove.setAttribute('aria-label', 'Remove exercise');
+  remove.addEventListener('click', () => {
+    row.remove(); updateSummary();
+  });
+  row.append(name, dur, rest, img, remove);
+  return row;
+}
+
+function readEditorSession() {
+  const rounds = Number($('#rounds').value);
+  const restBetweenRounds = Number($('#restBetweenRounds').value);
+  const exercises = [];
+  for (const row of $('#exerciseList').children) {
+    exercises.push({
+      name: row.querySelector('.ex-name').value,
+      duration: Number(row.querySelectorAll('input[type=number]')[0].value),
+      rest: Number(row.querySelectorAll('input[type=number]')[1].value),
+      image: row.querySelector('.ex-image').value,
+    });
+  }
+  return validateSession({ rounds, restBetweenRounds, exercises });
+}
+
+function updateSummary() {
+  const res = readEditorSession();
+  const s = $('#summary');
+  if (typeof res === 'string') { s.textContent = '—'; return; }
+  const t = totalSeconds(res);
+  s.textContent = res.rounds + ' round' + (res.rounds > 1 ? 's' : '') + ' · ' + res.exercises.length + ' exercises each · total ≈ ' + fmtTime(t);
+}
+
+/* ---------- wiring ---------- */
+const editorForm = $('#editor');
+
+function initEditor() {
+  const list = $('#exerciseList');
+  for (const ex of defaultSession().exercises) list.appendChild(makeExerciseRow(ex));
+  $('#addExercise').addEventListener('click', () => { list.appendChild(makeExerciseRow({ name: '', duration: 30, rest: 10, image: '' })); updateSummary(); });
+  editorForm.addEventListener('submit', e => {
+    e.preventDefault();
+    $('#editorError').hidden = true;
+    const res = readEditorSession();
+    if (typeof res === 'string') { $('#editorError').textContent = res; $('#editorError').hidden = false; return; }
+    startSession(res);
+  });
+  $('#exerciseList').addEventListener('input', updateSummary);
+  $('#rounds').addEventListener('input', updateSummary);
+  $('#restBetweenRounds').addEventListener('input', updateSummary);
+  updateSummary();
+}
+
+$('#startBtn').addEventListener('click', () => { startSession(state.session); });
+$('#editBtn').addEventListener('click', () => showEditor());
+$('#endBtn').addEventListener('click', () => { clearInterval(state && state.timerId); showEditor(); });
+$('#restartBtn').addEventListener('click', () => { clearInterval(state.timerId); state.idx = 0; startSession(state.session); });
+$('#pauseBtn').addEventListener('click', () => {
+  if (!state || $('#runScreen').hidden) return;
+  if (state.paused) {
+    state.paused = false;
+    state.endsAt = Date.now() + state.pausedLeft;
+    $('#pauseBtn').textContent = '⏸ Pause';
+    state.timerId = setInterval(tick, 100);
+  } else {
+    state.paused = true;
+    state.pausedLeft = state.endsAt - Date.now();
+    clearInterval(state.timerId);
+    $('#pauseBtn').textContent = '▶ Resume';
+  }
+});
+$('#skipBtn').addEventListener('click', () => { if (state) nextPhase(); });
+$('#doneRestartBtn').addEventListener('click', () => { state.idx = 0; startSession(state.session); });
+$('#doneDoneBtn').addEventListener('click', () => showEditor());
+
+/* ---------- boot ---------- */
+(function boot() {
+  initEditor();
+  const arg = new URLSearchParams(location.search).get('session');
+  if (!arg) return;
+  try {
+    const res = validateSession(JSON.parse(decodeURIComponent(arg)));
+    if (typeof res === 'string') { showEditor('Could not read the session from the URL: ' + res); return; }
+    state = { session: res, timeline: null, idx: 0, endsAt: 0, pausedLeft: null, paused: false, lastBeep: -1, timerId: null };
+    showPlayerReady(res);
+  } catch (e) {
+    showEditor('Could not read the session from the URL');
+  }
+})();
+</script>
+</body>
+</html>
