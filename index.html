@@ -57,6 +57,9 @@
   #progressBar { height: 100%; width: 0%; background: var(--accent); border-radius: 99px; transition: width .1s linear; }
   .controls { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
   .controls button { padding: 14px 22px; font-size: 1.1rem; }
+  .vol-control { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 1rem; }
+  .vol-control input[type=range] { width: 110px; accent-color: var(--accent); cursor: pointer; padding: 0; border: none; background: transparent; }
+  #volumeValue { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; min-width: 3em; text-align: right; }
   #readyScreen .card { text-align: center; }
   #doneTitle { font-size: 2.4rem; font-weight: 800; }
   #player[hidden], #phaseImage[hidden] { display: none !important; }
@@ -124,6 +127,10 @@
         <button type="button" id="skipBtn">⏭ Skip</button>
         <button type="button" id="restartBtn">↻</button>
         <button type="button" id="endBtn" class="danger">✕ End</button>
+        <label class="vol-control">🔊
+          <input type="range" id="volumeSlider" min="0" max="100" value="100" step="5" aria-label="Countdown volume">
+          <span id="volumeValue">100%</span>
+        </label>
       </div>
     </div>
     <div id="doneScreen" hidden>
@@ -233,6 +240,8 @@ function femaleVoice() {
 }
 
 function speakVoice(text) {
+  const vol = state && typeof state.volume === 'number' ? state.volume : 1;
+  if (vol <= 0) return;
   try {
     if (!('speechSynthesis' in window) || typeof window.SpeechSynthesisUtterance === 'undefined') { beep(880, 0.1); return; }
     window.speechSynthesis.cancel();
@@ -240,6 +249,7 @@ function speakVoice(text) {
     const u = new window.SpeechSynthesisUtterance(String(text));
     const v = femaleVoice(); if (v) u.voice = v;
     u.rate = 1.05;
+    u.volume = vol;
     window.speechSynthesis.speak(u);
   } catch (e) { beep(880, 0.1); }
 }
@@ -253,14 +263,17 @@ function countdownCue(secs) {
   else beep(secs === 1 ? 1180 : 880, 0.1);
 }
 
-function beep(freq = 880, dur = 0.12, gain = 0.4) {
+function beep(freq = 880, dur = 0.12, gain = 0.9) {
+  const vol = state && typeof state.volume === 'number' ? state.volume : 1;
+  const scaled = gain * vol;
+  if (scaled <= 0) return;
   try {
     ensureAudio();
     const t = audioCtx.currentTime;
     const o = audioCtx.createOscillator();
     const g = audioCtx.createGain();
     o.type = 'sine'; o.frequency.value = freq;
-    g.gain.setValueAtTime(gain, t);
+    g.gain.setValueAtTime(scaled, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     o.connect(g).connect(audioCtx.destination);
     o.start(t); o.stop(t + dur + 0.02);
@@ -297,7 +310,7 @@ function startSession(session) {
   const url = new URL(location.href);
   url.searchParams.set('session', encodeSession(session));
   history.replaceState(null, '', url);
-  state = { session, timeline: buildTimeline(session), idx: 0, endsAt: 0, pausedLeft: null, paused: false, lastBeep: -1, timerId: null };
+  state = { session, timeline: buildTimeline(session), idx: 0, endsAt: 0, pausedLeft: null, paused: false, lastBeep: -1, timerId: null, volume: 1 };
   beginPhase();
 }
 
@@ -329,14 +342,14 @@ function nextPhase() {
   state.idx++;
   if (state.idx >= state.timeline.length) { finishSession(); return; }
   clearInterval(state.timerId);
-  beep(440, 0.08, 0.25);
+  beep(440, 0.08, 0.5);
   beginPhase();
 }
 
 function finishSession() {
   clearInterval(state.timerId);
-  if (state && state.session && state.session.sound === 'voice') speakVoice('Session complete');
-  else { beep(1318, 0.35, 0.5); setTimeout(() => beep(1046, 0.5, 0.5), 200); }
+  if (state.session && state.session.sound === 'voice') speakVoice('Session complete');
+  else { beep(1318, 0.35, 0.9); setTimeout(() => beep(1046, 0.5, 0.9), 200); }
   $('#readyScreen').hidden = true;
   $('#runScreen').hidden = true;
   $('#doneScreen').hidden = false;
@@ -463,6 +476,13 @@ $('#pauseBtn').addEventListener('click', () => {
     $('#pauseBtn').textContent = '▶ Resume';
   }
 });
+$('#volumeSlider').addEventListener('input', e => {
+  if (!state) return;
+  const v = Number(e.target.value);
+  state.volume = Math.max(0, Math.min(100, v)) / 100;
+  $('#volumeValue').textContent = e.target.value + '%';
+  if (v <= 0) cancelVoice();
+});
 $('#skipBtn').addEventListener('click', () => { if (state) nextPhase(); });
 $('#doneRestartBtn').addEventListener('click', () => { state.idx = 0; startSession(state.session); });
 $('#doneDoneBtn').addEventListener('click', () => showEditor());
@@ -475,7 +495,7 @@ $('#doneDoneBtn').addEventListener('click', () => showEditor());
   try {
     const res = validateSession(JSON.parse(decodeURIComponent(arg)));
     if (typeof res === 'string') { showEditor('Could not read the session from the URL: ' + res); return; }
-    state = { session: res, timeline: null, idx: 0, endsAt: 0, pausedLeft: null, paused: false, lastBeep: -1, timerId: null };
+    state = { session: res, timeline: null, idx: 0, endsAt: 0, pausedLeft: null, paused: false, lastBeep: -1, timerId: null, volume: 1 };
     showPlayerReady(res);
   } catch (e) {
     showEditor('Could not read the session from the URL');
