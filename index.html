@@ -84,6 +84,12 @@
       <label class="field">Rest between rounds (seconds)
         <input id="restBetweenRounds" type="number" min="0" max="3600" step="1" value="15">
       </label>
+      <label class="field">Countdown sound
+        <select id="sound">
+          <option value="beep">Beep</option>
+          <option value="voice">Female voice</option>
+        </select>
+      </label>
     </div>
     <h2>Exercises</h2>
     <div id="exerciseList"></div>
@@ -140,6 +146,7 @@ function defaultSession() {
   return {
     rounds: 3,
     restBetweenRounds: 15,
+    sound: 'beep',
     exercises: [
       { name: 'Push-ups', duration: 30, rest: 10, image: '' },
       { name: 'Squats', duration: 40, rest: 10, image: '' },
@@ -168,7 +175,7 @@ function validateSession(s) {
     if (image && !/^(https?:\/\/|\/|data:image\/)/.test(image)) image = ''; // strip junk/unsafe URLs
     exercises.push({ name: name.slice(0, 60), duration: Math.round(duration), rest: Math.round(rest), image: image.slice(0, 500) });
   }
-  return { rounds, restBetweenRounds: restBR, exercises };
+  return { rounds, restBetweenRounds: restBR, sound: s.sound === 'voice' ? 'voice' : 'beep', exercises };
 }
 
 function buildTimeline(session) {
@@ -214,6 +221,38 @@ function ensureAudio() {
   if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
   if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
 }
+function femaleVoice() {
+  try {
+    const voices = window.speechSynthesis.getVoices() || [];
+    if (!voices.length) return null;
+    const byGender = voices.find(v => (v.gender || '').toLowerCase() === 'female');
+    if (byGender) return byGender;
+    const re = /(samantha|victoria|zira|tessa|susan|fiona|hazel|karen|jenny|female|google us english|microsoft (zira|aria|jenny|hazel|susan|michelle))/i;
+    return voices.find(v => re.test(v.name || '')) || null;
+  } catch (e) { return null; }
+}
+
+function speakVoice(text) {
+  try {
+    if (!('speechSynthesis' in window) || typeof window.SpeechSynthesisUtterance === 'undefined') { beep(880, 0.1); return; }
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.resume();
+    const u = new window.SpeechSynthesisUtterance(String(text));
+    const v = femaleVoice(); if (v) u.voice = v;
+    u.rate = 1.05;
+    window.speechSynthesis.speak(u);
+  } catch (e) { beep(880, 0.1); }
+}
+
+function cancelVoice() {
+  try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch (e) {}
+}
+
+function countdownCue(secs) {
+  if (state && state.session && state.session.sound === 'voice') speakVoice(String(secs));
+  else beep(secs === 1 ? 1180 : 880, 0.1);
+}
+
 function beep(freq = 880, dur = 0.12, gain = 0.4) {
   try {
     ensureAudio();
@@ -248,7 +287,7 @@ function showPlayerReady(session) {
   $('#readyTitle').textContent = session.rounds + ' round' + (session.rounds > 1 ? 's' : '') + ' · ' + session.exercises.length + ' exercise' + (session.exercises.length > 1 ? 's' : '') + ' per round';
   $('#readyBody').textContent =
     session.exercises.map(e => e.name + ' (' + e.duration + 's)').join(' · ') +
-    '\nTotal ≈ ' + fmtTime(t) + ' — countdown audio beeps in the last 5 seconds';
+    '\nTotal ≈ ' + fmtTime(t) + ' — countdown sound in the last 5 seconds';
 }
 
 function startSession(session) {
@@ -282,7 +321,7 @@ function tick() {
   const remainingMs = state.endsAt - Date.now();
   if (remainingMs <= 0) { nextPhase(); return; }
   const secs = Math.ceil(remainingMs / 1000);
-  if (secs <= 5 && secs >= 1 && secs !== state.lastBeep) { state.lastBeep = secs; beep(secs === 1 ? 1180 : 880, 0.1); }
+  if (secs <= 5 && secs >= 1 && secs !== state.lastBeep) { state.lastBeep = secs; countdownCue(secs); }
   renderPhase(phase, Math.max(1, secs), remainingMs, phase.duration * 1000);
 }
 
@@ -296,8 +335,8 @@ function nextPhase() {
 
 function finishSession() {
   clearInterval(state.timerId);
-  beep(1318, 0.35, 0.5);
-  setTimeout(() => beep(1046, 0.5, 0.5), 200);
+  if (state && state.session && state.session.sound === 'voice') speakVoice('Session complete');
+  else { beep(1318, 0.35, 0.5); setTimeout(() => beep(1046, 0.5, 0.5), 200); }
   $('#readyScreen').hidden = true;
   $('#runScreen').hidden = true;
   $('#doneScreen').hidden = false;
@@ -364,6 +403,7 @@ function makeExerciseRow(ex) {
 function readEditorSession() {
   const rounds = Number($('#rounds').value);
   const restBetweenRounds = Number($('#restBetweenRounds').value);
+  const sound = $('#sound') ? $('#sound').value : 'beep';
   const exercises = [];
   for (const row of $('#exerciseList').children) {
     exercises.push({
@@ -373,7 +413,7 @@ function readEditorSession() {
       image: row.querySelector('.ex-image').value,
     });
   }
-  return validateSession({ rounds, restBetweenRounds, exercises });
+  return validateSession({ rounds, restBetweenRounds, sound, exercises });
 }
 
 function updateSummary() {
@@ -406,7 +446,7 @@ function initEditor() {
 
 $('#startBtn').addEventListener('click', () => { startSession(state.session); });
 $('#editBtn').addEventListener('click', () => showEditor());
-$('#endBtn').addEventListener('click', () => { clearInterval(state && state.timerId); showEditor(); });
+$('#endBtn').addEventListener('click', () => { clearInterval(state && state.timerId); cancelVoice(); showEditor(); });
 $('#restartBtn').addEventListener('click', () => { clearInterval(state.timerId); state.idx = 0; startSession(state.session); });
 $('#pauseBtn').addEventListener('click', () => {
   if (!state || $('#runScreen').hidden) return;
@@ -419,6 +459,7 @@ $('#pauseBtn').addEventListener('click', () => {
     state.paused = true;
     state.pausedLeft = state.endsAt - Date.now();
     clearInterval(state.timerId);
+    cancelVoice();
     $('#pauseBtn').textContent = '▶ Resume';
   }
 });
