@@ -173,6 +173,11 @@ function validateSession(s) {
 
 function buildTimeline(session) {
   const phases = [];
+  if (session.restBetweenRounds > 0) {
+    const first = session.exercises[0];
+    phases.push({ type: 'prepare', round: 0, totalRounds: session.rounds, duration: session.restBetweenRounds,
+      nextName: first.name, nextImage: first.image });
+  }
   const n = session.exercises.length;
   for (let r = 0; r < session.rounds; r++) {
     for (let i = 0; i < n; i++) {
@@ -301,13 +306,15 @@ function finishSession() {
 
 function renderPhase(phase, secs, remainingMs, totalMs) {
   const isExercise = phase.type === 'exercise';
+  const isPrepare = phase.type === 'prepare';
   const label = $('#phaseLabel');
-  label.textContent = (isExercise ? 'Round ' + phase.round + '/' + phase.totalRounds + ' · Exercise ' + (phase.index + 1) + '/' + phase.total
-                                    : 'Round ' + phase.round + '/' + phase.totalRounds + ' · Rest');
+  label.textContent = isPrepare ? 'Get ready'
+                    : isExercise ? 'Round ' + phase.round + '/' + phase.totalRounds + ' · Exercise ' + (phase.index + 1) + '/' + phase.total
+                    : 'Round ' + phase.round + '/' + phase.totalRounds + ' · Rest';
   label.classList.toggle('rest', !isExercise);
   $('#phaseSub').textContent = isExercise ? 'Next: ' + nextNameOfPhase()
                                          : 'Next: ' + phase.nextName;
-  $('#phaseTitle').textContent = isExercise ? phase.name : 'REST';
+  $('#phaseTitle').textContent = isPrepare ? 'GET READY' : isExercise ? phase.name : 'REST';
   const img = $('#phaseImage'), fb = $('#phaseImageFallback');
   const src = isExercise ? phase.image : phase.nextImage;
   if (src) {
@@ -315,7 +322,7 @@ function renderPhase(phase, secs, remainingMs, totalMs) {
     img.onerror = () => { img.hidden = true; fb.style.display = 'block'; };
     if (img.getAttribute('src') !== src) img.src = src;
   } else {
-    img.hidden = true; fb.style.display = 'block'; fb.textContent = isExercise ? '💪' : '☕';
+    img.hidden = true; fb.style.display = 'block'; fb.textContent = isPrepare ? '🏁' : isExercise ? '💪' : '☕';
   }
   const t = $('#timer');
   t.textContent = secs;
