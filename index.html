@@ -56,7 +56,8 @@
   .progress { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; margin: 10px 0 18px; }
   #progressBar { height: 100%; width: 0%; background: var(--accent); border-radius: 99px; transition: width .1s linear; }
   .controls { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
-  .controls button { padding: 14px 22px; font-size: 1.1rem; }
+  .controls button { padding: 14px 22px; font-size: 1.1rem; flex: 0 0 auto; }
+  #pauseBtn { min-width: 9.5rem; white-space: nowrap; }
   .vol-control { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 1rem; }
   .vol-control input[type=range] { width: 110px; accent-color: var(--accent); cursor: pointer; padding: 0; border: none; background: transparent; }
   #volumeValue { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; min-width: 3em; text-align: right; }
@@ -102,6 +103,7 @@
     <div class="error" id="editorError" hidden></div>
     <button type="submit" class="primary big" style="width:100%">Start session</button>
     <p class="hint">The session is encoded in the URL — copy/paste the link to open or share it later.</p>
+    <p class="hint">Press <strong>Space</strong> to start the session.</p>
   </form>
 
   <!-- ---------- Player ---------- -->
@@ -132,6 +134,7 @@
           <span id="volumeValue">100%</span>
         </label>
       </div>
+      <p class="hint">Space pause/resume · Esc end · R reset exercise</p>
     </div>
     <div id="doneScreen" hidden>
       <div class="card">
@@ -440,28 +443,25 @@ function updateSummary() {
 /* ---------- wiring ---------- */
 const editorForm = $('#editor');
 
+function startFromEditor() {
+  $('#editorError').hidden = true;
+  const res = readEditorSession();
+  if (typeof res === 'string') { $('#editorError').textContent = res; $('#editorError').hidden = false; return; }
+  startSession(res);
+}
+
 function initEditor() {
   const list = $('#exerciseList');
   for (const ex of defaultSession().exercises) list.appendChild(makeExerciseRow(ex));
   $('#addExercise').addEventListener('click', () => { list.appendChild(makeExerciseRow({ name: '', duration: 30, rest: 10, image: '' })); updateSummary(); });
-  editorForm.addEventListener('submit', e => {
-    e.preventDefault();
-    $('#editorError').hidden = true;
-    const res = readEditorSession();
-    if (typeof res === 'string') { $('#editorError').textContent = res; $('#editorError').hidden = false; return; }
-    startSession(res);
-  });
+  editorForm.addEventListener('submit', e => { e.preventDefault(); startFromEditor(); });
   $('#exerciseList').addEventListener('input', updateSummary);
   $('#rounds').addEventListener('input', updateSummary);
   $('#restBetweenRounds').addEventListener('input', updateSummary);
   updateSummary();
 }
 
-$('#startBtn').addEventListener('click', () => { startSession(state.session); });
-$('#editBtn').addEventListener('click', () => showEditor());
-$('#endBtn').addEventListener('click', () => { clearInterval(state && state.timerId); cancelVoice(); showEditor(); });
-$('#restartBtn').addEventListener('click', () => { clearInterval(state.timerId); state.idx = 0; startSession(state.session); });
-$('#pauseBtn').addEventListener('click', () => {
+function togglePause() {
   if (!state || $('#runScreen').hidden) return;
   if (state.paused) {
     state.paused = false;
@@ -475,7 +475,35 @@ $('#pauseBtn').addEventListener('click', () => {
     cancelVoice();
     $('#pauseBtn').textContent = '▶ Resume';
   }
-});
+}
+
+function endSession() {
+  if (!state) return;
+  clearInterval(state.timerId);
+  cancelVoice();
+  showEditor();
+}
+
+function resetCurrentPhase() {
+  if (!state || $('#runScreen').hidden || !state.timeline) return;
+  const phase = state.timeline[state.idx];
+  if (!phase) return;
+  cancelVoice();
+  clearInterval(state.timerId);
+  state.paused = false;
+  state.pausedLeft = null;
+  state.lastBeep = -1;
+  state.endsAt = Date.now() + phase.duration * 1000;
+  $('#pauseBtn').textContent = '⏸ Pause';
+  renderPhase(phase, phase.duration);
+  state.timerId = setInterval(tick, 100);
+}
+
+$('#startBtn').addEventListener('click', () => { startSession(state.session); });
+$('#editBtn').addEventListener('click', () => showEditor());
+$('#endBtn').addEventListener('click', endSession);
+$('#restartBtn').addEventListener('click', () => { clearInterval(state.timerId); state.idx = 0; startSession(state.session); });
+$('#pauseBtn').addEventListener('click', togglePause);
 $('#volumeSlider').addEventListener('input', e => {
   if (!state) return;
   const v = Number(e.target.value);
@@ -486,6 +514,25 @@ $('#volumeSlider').addEventListener('input', e => {
 $('#skipBtn').addEventListener('click', () => { if (state) nextPhase(); });
 $('#doneRestartBtn').addEventListener('click', () => { state.idx = 0; startSession(state.session); });
 $('#doneDoneBtn').addEventListener('click', () => showEditor());
+
+// hotkeys (only while the run screen is visible and focus is not in a text field)
+document.addEventListener('keydown', e => {
+  if (e.repeat) return;
+  const tag = (document.activeElement && document.activeElement.tagName || '').toUpperCase();
+  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return; // typing — leave keys to the field
+  const inRunScreen = state && !$('#runScreen').hidden;
+  if (e.code === 'Space') {
+    e.preventDefault();
+    if (tag === 'BUTTON') document.activeElement.blur();
+    if (inRunScreen) togglePause();
+    else if (!$('#editor').hidden) startFromEditor();
+  } else if (e.key === 'Escape' && inRunScreen) {
+    e.preventDefault();
+    endSession();
+  } else if (e.key && e.key.toLowerCase() === 'r' && inRunScreen) {
+    resetCurrentPhase();
+  }
+});
 
 /* ---------- boot ---------- */
 (function boot() {
