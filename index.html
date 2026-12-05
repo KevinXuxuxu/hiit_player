@@ -286,9 +286,21 @@ function beep(freq = 880, dur = 0.12, gain = 0.9) {
 /* ---------- player state ---------- */
 let state = null; // { session, timeline, idx, endsAt, pausedLeft, paused, lastBeep, timerId }
 
+function fillEditor(session) {
+  $('#rounds').value = session.rounds;
+  $('#restBetweenRounds').value = session.restBetweenRounds;
+  if ($('#sound')) $('#sound').value = session.sound || 'beep';
+  const list = $('#exerciseList');
+  for (const row of [...list.children]) row.remove();
+  for (const ex of session.exercises) list.appendChild(makeExerciseRow(ex));
+  updateSummary();
+}
+
 function showEditor(err) {
   $('#player').hidden = true;
   $('#editor').hidden = false;
+  // show the session that was just playing, not the stale defaults
+  if (state && state.session) fillEditor(state.session);
   history.replaceState(null, '', location.pathname);
   if (err) { const e = $('#editorError'); e.textContent = err; e.hidden = false; }
 }
