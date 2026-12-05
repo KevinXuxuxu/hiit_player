@@ -47,9 +47,10 @@
   #phaseLabel.rest { color: var(--accent2); }
   #phaseTitle { font-size: clamp(1.6rem, 7vw, 2.6rem); font-weight: 800; margin: 18px 0 6px; }
   #phaseSub { color: var(--muted); font-size: 1rem; margin-bottom: 4px; min-height: 1.4em; }
-  #phaseImage { max-width: 100%; max-height: 220px; border-radius: 16px; margin: 14px auto;
-    object-fit: contain; display: block; background: var(--card); border: 1px solid var(--line); }
-  #phaseImageFallback { font-size: 5rem; display: none; margin: 8px 0 2px; }
+  #phaseImage, #phaseImageFallback { height: 200px; margin: 14px 0; border-radius: 16px;
+    background: var(--card); border: 1px solid var(--line); }
+  #phaseImage { width: 100%; object-fit: contain; display: block; }
+  #phaseImageFallback { font-size: 5rem; display: none; align-items: center; justify-content: center; }
   #timer { font-size: clamp(5rem, 26vw, 9rem); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums;
     margin: 8px 0; letter-spacing: -2px; }
   #timer.urgent { color: var(--danger); }
@@ -386,10 +387,10 @@ function renderPhase(phase, secs, remainingMs, totalMs) {
   const src = isExercise ? phase.image : phase.nextImage;
   if (src) {
     img.hidden = false; fb.style.display = 'none';
-    img.onerror = () => { img.hidden = true; fb.style.display = 'block'; };
+    img.onerror = () => { img.hidden = true; fb.style.display = 'flex'; };
     if (img.getAttribute('src') !== src) img.src = src;
   } else {
-    img.hidden = true; fb.style.display = 'block'; fb.textContent = isPrepare ? '🏁' : isExercise ? '💪' : '☕';
+    img.hidden = true; fb.style.display = 'flex'; fb.textContent = isPrepare ? '🏁' : isExercise ? '💪' : '☕';
   }
   const t = $('#timer');
   t.textContent = secs;
