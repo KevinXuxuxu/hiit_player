@@ -47,8 +47,8 @@
   #phaseLabel.rest { color: var(--accent2); }
   #phaseTitle { font-size: clamp(1.6rem, 7vw, 2.6rem); font-weight: 800; margin: 18px 0 6px; }
   #phaseSub { color: var(--muted); font-size: 1rem; margin-bottom: 4px; min-height: 1.4em; }
-  #phaseImage, #phaseImageFallback { height: 200px; margin: 14px 0; border-radius: 16px;
-    background: var(--card); border: 1px solid var(--line); }
+  /* fixed-size stage so timer/controls never jump; deliberately unframed (no bg/border) */
+  #phaseImage, #phaseImageFallback { height: 200px; margin: 14px 0; }
   #phaseImage { width: 100%; object-fit: contain; display: block; }
   #phaseImageFallback { font-size: 5rem; display: none; align-items: center; justify-content: center; }
   #timer { font-size: clamp(5rem, 26vw, 9rem); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums;
